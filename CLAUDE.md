@@ -72,32 +72,39 @@ ever references Playwright concrete types** — view models talk exclusively to 
   simplification (see below) — if a session ever needs a different auth-check page than its task page,
   this conflation needs splitting first.
 
-## Known unresolved issues (code-reviewed and verified, not yet fixed)
+## Code-reviewed issues (found, verified, and fixed)
 
-A full code review (8 finder angles + independent verification per finding) surfaced the following; they're
-real, reproducible, and ranked here by severity. Check these before relying on the affected behavior or
-before extending the code they touch:
+A full code review (8 finder angles + independent verification per finding) surfaced 9 real,
+reproducible issues, all since fixed and covered by tests (including a new `SessionSchedulerTests.cs`
+that didn't exist before — `SessionScheduler` had zero direct test coverage until then). Kept here as a
+map of non-obvious behavior to be aware of when touching this code again:
 
-1. **`SessionScheduler.StartAsync` (Automation/SessionScheduler.cs)** — a session whose `TaskRunner`
-   self-terminates (`Faulted`) is never removed from `_runners`, so it can never be restarted from the UI
-   (Start silently no-ops). The `ContainsKey`-then-write is also non-atomic, so two near-simultaneous
-   `StartAsync` calls for the same id can orphan one `TaskRunner` (still running, unreachable by Stop).
-2. **`BrowserManager` / `Program.cs`** — the DI `ServiceProvider` (and its singleton `IBrowserManager`) is
-   never disposed on app shutdown, so the Chromium process is leaked as an orphan on every normal exit.
-3. **`LoginFlow.EnsureLoggedInAsync`** — accepts a `CancellationToken` but never threads it into any
-   Playwright call, so `Stop` during an in-flight login can't interrupt it and hangs for Playwright's own
-   timeout (up to ~15-30s) instead of responding immediately.
-4. **`TaskRunner.LoopAsync`** — off-by-one: `retryCount > MaxRetries` tolerates `MaxRetries + 1` failures
-   before giving up, one more than configured.
-5. **`TaskRunner.RunAsync`'s `finally` block** — `context.CloseAsync()` isn't wrapped in its own
-   try/catch; if it throws, the exception escapes `StopAsync` and skips the final `Stopped` report.
-6. **`FileStorageStateStore.SaveAsync`** — writes the StorageState file directly (no temp-file + atomic
-   rename), so a crash mid-write corrupts it permanently until manually deleted.
-7. **`ConfigurationFactory`** — written (wires `.AddCommandLine(args)`) but never called; `Program.cs`
-   builds its own `IConfiguration` inline without it, so command-line config overrides are silently inert.
-8. **`MainViewModel.StartAllAsync`** — calls `StartCommand.ExecuteAsync(null)` directly, bypassing
-   `CanExecute` (CommunityToolkit.Mvvm's `AsyncRelayCommand.ExecuteAsync` doesn't check it), so "Start all"
-   gives no feedback when a session (e.g. one stuck per #1) doesn't actually restart.
-9. **`SessionViewModel`** — `SessionStatus` branching is duplicated across 5 independent members
-   (`StatusLabel`, `CanStart`, `CanPause`, `CanResume`, `CanStop`) with no shared source of truth; adding a
-   new `SessionStatus` value compiles fine but silently needs all 5 updated by hand.
+1. **`SessionScheduler.StartAsync`** — a session whose `TaskRunner` self-terminated (`Faulted`) used to
+   never be removed from `_runners`, so it could never be restarted from the UI. **Fixed**: `ITaskRunner`
+   now exposes a `Completion` task; `StartAsync` uses an atomic `TryAdd` (was check-then-write) and
+   attaches a continuation on `Completion` that removes the exact `(id, runner)` pair when the loop ends
+   for any reason, not just an explicit `Stop`.
+2. **`BrowserManager` / `Program.cs`** — the Chromium process was leaked on normal app exit because the DI
+   `ServiceProvider` was never disposed. **Fixed**: `Program.Main`'s `finally` now calls
+   `_serviceProvider.DisposeAsync()`, which cascades into `BrowserManager.DisposeAsync()`.
+3. **`LoginFlow.EnsureLoggedInAsync`** — the `CancellationToken` parameter wasn't threaded into any
+   Playwright call, so `Stop` during an in-flight login had to wait out Playwright's own timeout (up to
+   ~15-30s). **Fixed**: every Playwright await in this method is wrapped in `.WaitAsync(ct)`, so the method
+   itself returns promptly on cancellation (the abandoned in-flight call gets cleaned up when `TaskRunner`
+   closes the `BrowserContext` right after).
+4. **`TaskRunner.LoopAsync`** — off-by-one: `retryCount > MaxRetries` tolerated one extra failure beyond
+   what was configured. **Fixed**: changed to `retryCount >= MaxRetries`.
+5. **`TaskRunner.RunAsync`'s `finally` block** — an exception from `context.CloseAsync()` could escape
+   `StopAsync` and skip the final `Stopped` report. **Fixed**: wrapped in its own try/catch, logged and
+   swallowed.
+6. **`FileStorageStateStore.SaveAsync`** — wrote the StorageState file in place, so a crash mid-write could
+   corrupt it. **Fixed**: writes to a `.tmp` file then `File.Move(..., overwrite: true)` (atomic rename).
+7. **`ConfigurationFactory`** — was written (wires `.AddCommandLine(args)`) but never called from
+   `Program.cs`, so command-line config overrides were silently inert. **Fixed**: `Program.Main` now calls
+   `ConfigurationFactory.Build(...)`; e.g. `--TaskRunner:MaxRetries=1` now actually takes effect.
+8. **`MainViewModel.StartAllAsync`** — called `StartCommand.ExecuteAsync(null)` directly, bypassing
+   `CanExecute`. **Fixed**: filters with `.Where(s => s.StartCommand.CanExecute(null))` first.
+9. **`SessionViewModel`** — `SessionStatus` branching was duplicated across 5 members with no shared
+   source of truth. **Fixed**: centralized into `SessionStatus` extension methods
+   (`Core/Models/SessionStatusExtensions.cs`: `CanStart`/`CanPause`/`CanResume`/`CanStop`/`ToLabel`) that
+   both `SessionViewModel` and any future consumer delegate to.

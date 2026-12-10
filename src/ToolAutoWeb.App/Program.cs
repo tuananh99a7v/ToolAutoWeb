@@ -8,6 +8,7 @@ using ToolAutoWeb.App.ViewModels;
 using ToolAutoWeb.Automation;
 using ToolAutoWeb.Core.Abstractions;
 using ToolAutoWeb.Core.Models;
+using ToolAutoWeb.Infrastructure.Configuration;
 using ToolAutoWeb.Infrastructure.Logging;
 using ToolAutoWeb.Infrastructure.Storage;
 
@@ -15,16 +16,14 @@ namespace ToolAutoWeb.App;
 
 internal static class Program
 {
-    public static IServiceProvider Services { get; private set; } = null!;
+    private static ServiceProvider? _serviceProvider;
+
+    public static IServiceProvider Services => _serviceProvider!;
 
     [STAThread]
     public static void Main(string[] args)
     {
-        var configuration = new ConfigurationBuilder()
-            .SetBasePath(AppContext.BaseDirectory)
-            .AddJsonFile("appsettings.json", optional: false, reloadOnChange: false)
-            .AddEnvironmentVariables(prefix: "TOOLAUTOWEB_")
-            .Build();
+        var configuration = ConfigurationFactory.Build(AppContext.BaseDirectory, args);
 
         Log.Logger = SerilogConfigurator.CreateLogger(configuration);
 
@@ -32,7 +31,7 @@ internal static class Program
         {
             var services = new ServiceCollection();
             ConfigureServices(services, configuration);
-            Services = services.BuildServiceProvider();
+            _serviceProvider = services.BuildServiceProvider();
 
             RegisterSessionsFromFile(Services, Path.Combine(AppContext.BaseDirectory, "sessions.json"));
 
@@ -40,6 +39,10 @@ internal static class Program
         }
         finally
         {
+            // Cascades to every singleton's Dispose/DisposeAsync — in particular
+            // BrowserManager, so the Chromium process it launched doesn't get
+            // leaked as an orphan when the app window closes normally.
+            _serviceProvider?.DisposeAsync().AsTask().GetAwaiter().GetResult();
             Log.CloseAndFlush();
         }
     }

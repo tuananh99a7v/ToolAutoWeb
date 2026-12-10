@@ -40,15 +40,26 @@ public sealed class SessionScheduler : ISessionScheduler
             throw new InvalidOperationException($"Session '{sessionId}' chưa được đăng ký (gọi Register trước).");
         }
 
-        if (_runners.ContainsKey(sessionId))
+        var progress = new Progress<SessionState>(state => StatusChanged?.Invoke(state));
+        var runner = _runnerFactory.Create(config, progress);
+
+        // TryAdd makes "is a runner already registered for this id" atomic — two StartAsync
+        // calls racing for the same sessionId can no longer both pass and have the second
+        // silently orphan the first (which ContainsKey-then-assign allowed).
+        if (!_runners.TryAdd(sessionId, runner))
         {
             _logger.LogWarning("[{SessionId}] Đã đang chạy, bỏ qua StartAsync", sessionId);
             return Task.CompletedTask;
         }
 
-        var progress = new Progress<SessionState>(state => StatusChanged?.Invoke(state));
-        var runner = _runnerFactory.Create(config, progress);
-        _runners[sessionId] = runner;
+        // A runner that self-terminates (e.g. Faulted after exceeding MaxRetries) must not
+        // stay registered forever — that would make the session permanently unstartable
+        // even though SessionViewModel.CanStart re-enables the Start button for it. Remove
+        // only this exact (id, runner) pair so we never clobber a newer runner for the same id.
+        _ = runner.Completion.ContinueWith(
+            _ => ((ICollection<KeyValuePair<string, ITaskRunner>>)_runners)
+                .Remove(new KeyValuePair<string, ITaskRunner>(sessionId, runner)),
+            TaskScheduler.Default);
 
         return runner.StartAsync();
     }

@@ -44,18 +44,7 @@ public partial class SessionViewModel : ViewModelBase
 
     public string DisplayName { get; }
 
-    public string StatusLabel => Status switch
-    {
-        SessionStatus.Idle => "Chưa chạy",
-        SessionStatus.Starting => "Đang khởi tạo",
-        SessionStatus.LoggingIn => "Đang đăng nhập",
-        SessionStatus.Running => "Đang chạy",
-        SessionStatus.Paused => "Tạm dừng",
-        SessionStatus.Stopping => "Đang dừng",
-        SessionStatus.Stopped => "Đã dừng",
-        SessionStatus.Faulted => "Lỗi",
-        _ => Status.ToString(),
-    };
+    public string StatusLabel => Status.ToLabel();
 
     /// <summary>Called by MainViewModel on the UI thread whenever the scheduler reports progress.</summary>
     public void Apply(SessionState state)
@@ -70,21 +59,20 @@ public partial class SessionViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanStart))]
     private Task StartAsync() => _scheduler.StartAsync(Id);
 
-    private bool CanStart() => Status is SessionStatus.Idle or SessionStatus.Stopped or SessionStatus.Faulted;
+    private bool CanStart() => Status.CanStart();
 
     [RelayCommand(CanExecute = nameof(CanPause))]
     private void Pause() => _scheduler.Pause(Id);
 
-    private bool CanPause() => Status == SessionStatus.Running;
+    private bool CanPause() => Status.CanPause();
 
     [RelayCommand(CanExecute = nameof(CanResume))]
     private void Resume() => _scheduler.Resume(Id);
 
-    private bool CanResume() => Status == SessionStatus.Paused;
+    private bool CanResume() => Status.CanResume();
 
     [RelayCommand(CanExecute = nameof(CanStop))]
     private Task StopAsync() => _scheduler.StopAsync(Id);
 
-    private bool CanStop() => Status is SessionStatus.Running or SessionStatus.Paused
-        or SessionStatus.LoggingIn or SessionStatus.Starting;
+    private bool CanStop() => Status.CanStop();
 }

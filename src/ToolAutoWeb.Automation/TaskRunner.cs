@@ -43,6 +43,8 @@ public sealed class TaskRunner : ITaskRunner
 
     public string SessionId => _config.Id;
 
+    public Task Completion => _loopTask ?? Task.CompletedTask;
+
     public Task StartAsync(CancellationToken ct = default)
     {
         _cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -115,7 +117,17 @@ public sealed class TaskRunner : ITaskRunner
         {
             if (context is not null)
             {
-                await context.CloseAsync();
+                try
+                {
+                    await context.CloseAsync();
+                }
+                catch (Exception ex)
+                {
+                    // Closing a context that's already tearing down (e.g. browser process
+                    // gone) must never escape here — it would skip StopAsync's final
+                    // "Stopped" report and surface as an unhandled exception to the caller.
+                    _logger.LogWarning(ex, "[{SessionId}] Lỗi khi đóng BrowserContext (bỏ qua)", _config.Id);
+                }
             }
         }
     }
@@ -154,7 +166,7 @@ public sealed class TaskRunner : ITaskRunner
                 retryCount++;
                 _logger.LogWarning(ex, "[{SessionId}] Lỗi vòng lặp, lần thử {Retry}/{Max}", _config.Id, retryCount, _options.MaxRetries);
 
-                if (retryCount > _options.MaxRetries)
+                if (retryCount >= _options.MaxRetries)
                 {
                     Report(SessionStatus.Faulted, $"Vượt quá {_options.MaxRetries} lần thử lại, dừng session.", error: ex.Message);
                     return;

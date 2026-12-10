@@ -52,15 +52,22 @@ public sealed class FileStorageStateStore : IStorageStateStore
     {
         var path = GetPath(sessionId);
 
+        // Write to a temp file first, then atomically rename it into place. A crash or
+        // kill mid-write can only ever leave the *temp* file truncated — readers never
+        // see a partially-written StorageState file at `path`.
+        var tempPath = path + $".{Guid.NewGuid():N}.tmp";
+
         if (_encrypt)
         {
             var payload = _encryptor.Value.Encrypt(storageStateJson);
-            await File.WriteAllBytesAsync(path, payload, ct);
+            await File.WriteAllBytesAsync(tempPath, payload, ct);
         }
         else
         {
-            await File.WriteAllTextAsync(path, storageStateJson, ct);
+            await File.WriteAllTextAsync(tempPath, storageStateJson, ct);
         }
+
+        File.Move(tempPath, path, overwrite: true);
     }
 
     private string GetPath(string sessionId) => Path.Combine(_directory, $"{sessionId}.json");

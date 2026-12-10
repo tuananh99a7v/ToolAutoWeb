@@ -35,7 +35,9 @@ public partial class MainViewModel : ViewModelBase
     public ObservableCollection<string> ActivityLog { get; } = new();
 
     [RelayCommand]
-    private Task StartAllAsync() => Task.WhenAll(Sessions.Select(s => s.StartCommand.ExecuteAsync(null)));
+    private Task StartAllAsync() => Task.WhenAll(Sessions
+        .Where(s => s.StartCommand.CanExecute(null))
+        .Select(s => s.StartCommand.ExecuteAsync(null)));
 
     [RelayCommand]
     private Task StopAllAsync() => _scheduler.StopAllAsync();
