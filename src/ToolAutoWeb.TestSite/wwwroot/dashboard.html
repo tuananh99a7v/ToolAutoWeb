@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="vi">
+<head><meta charset="utf-8" /><title>Dashboard - Lab Test Site</title></head>
+<body>
+  <h1>Dashboard</h1>
+  <p id="welcome">Xin chào, bạn đã đăng nhập lúc <span id="ts"></span>.</p>
+  <a id="logout" href="/api/logout">Đăng xuất</a>
+  <script>
+    document.getElementById('ts').textContent = new Date().toLocaleTimeString();
+  </script>
+</body>
+</html>

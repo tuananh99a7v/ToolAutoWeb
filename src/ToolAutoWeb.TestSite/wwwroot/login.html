@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="vi">
+<head><meta charset="utf-8" /><title>Đăng nhập - Lab Test Site</title></head>
+<body>
+  <h1>Đăng nhập (Lab Test Site)</h1>
+  <p id="error" style="color:red"></p>
+  <form method="post" action="/api/login">
+    <div><input type="text" id="username" name="username" placeholder="Username" /></div>
+    <div><input type="password" id="password" name="password" placeholder="Password" /></div>
+    <button type="submit" id="submit">Đăng nhập</button>
+  </form>
+  <script>
+    if (new URLSearchParams(location.search).get('error')) {
+      document.getElementById('error').textContent = 'Sai tài khoản hoặc mật khẩu.';
+    }
+  </script>
+</body>
+</html>

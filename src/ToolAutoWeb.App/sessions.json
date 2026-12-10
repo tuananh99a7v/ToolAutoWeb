@@ -1,0 +1,34 @@
+[
+  {
+    "Id": "demo1",
+    "DisplayName": "Demo account 1",
+    "LoginUrl": "http://localhost:5178/login.html",
+    "TargetUrl": "http://localhost:5178/dashboard.html",
+    "Username": "demo1",
+    "Password": "pass1",
+    "IntervalSeconds": 20,
+    "Selectors": {
+      "UsernameSelector": "#username",
+      "PasswordSelector": "#password",
+      "SubmitSelector": "#submit",
+      "LoggedInIndicatorSelector": "#logout",
+      "SuccessUrlPattern": "**/dashboard.html"
+    }
+  },
+  {
+    "Id": "demo2",
+    "DisplayName": "Demo account 2",
+    "LoginUrl": "http://localhost:5178/login.html",
+    "TargetUrl": "http://localhost:5178/dashboard.html",
+    "Username": "demo2",
+    "Password": "pass2",
+    "IntervalSeconds": 25,
+    "Selectors": {
+      "UsernameSelector": "#username",
+      "PasswordSelector": "#password",
+      "SubmitSelector": "#submit",
+      "LoggedInIndicatorSelector": "#logout",
+      "SuccessUrlPattern": "**/dashboard.html"
+    }
+  }
+]

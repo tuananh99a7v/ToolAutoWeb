@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ToolAutoWeb.Core/ToolAutoWeb.Core.csproj" />
+    <Project Path="src/ToolAutoWeb.Infrastructure/ToolAutoWeb.Infrastructure.csproj" />
+    <Project Path="src/ToolAutoWeb.Automation/ToolAutoWeb.Automation.csproj" />
+    <Project Path="src/ToolAutoWeb.App/ToolAutoWeb.App.csproj" />
+    <Project Path="src/ToolAutoWeb.TestSite/ToolAutoWeb.TestSite.csproj" />
+    <Project Path="src/ToolAutoWeb.Tests/ToolAutoWeb.Tests.csproj" />
+  </Folder>
+</Solution>
